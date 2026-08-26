@@ -99,3 +99,22 @@ isee_app:
   condition: "dex"
   group_a: "ALS"    # First group for comparison
   group_b: "CTR"    # Second group for comparison
+
+# Differentially methylated region (DMR) calling with methylKit
+dmr:
+  # Contexts to call DMRs in. CpG is the usual choice; CHG/CHH are mostly
+  # relevant for plants or as a bisulfite-conversion sanity check.
+  contexts:
+    - CpG
+  # Must have a 'sample' column whose values match the pipeline sample IDs
+  # (the part of the FASTQ name before '-READ1'), plus the condition column.
+  metadata: "dmr_metadata.csv"
+  condition: "condition"
+  group_a: "ALS"
+  group_b: "CTR"
+  mincov: 10        # minimum per-base read depth to keep a cytosine
+  win_size: 100     # tile width in bp; keep small for a targeted panel
+  step_size: 100    # tile step; == win_size means non-overlapping tiles
+  cov_bases: 3      # minimum number of covered cytosines per tile (a base count, not a depth)
+  qvalue: 0.05
+  meth_diff: 25     # minimum absolute % methylation difference

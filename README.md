@@ -24,6 +24,7 @@ older ones are likely a-okay!
 7. [Mosdepth](https://github.com/brentp/mosdepth) 
 8. [Snakemake](https://snakemake.readthedocs.io) 
 9. [Python3](https://www.python.org/) 
+10. [methylKit](https://bioconductor.org/packages/methylKit/) (for differential methylation)
 
 ## Quick-Start Guide
 Firstly, download all the dependencies and make sure they're in your $PATH (that
@@ -94,9 +95,10 @@ snakemake -n -p --cores {cores_here}
 6. Detecting methylation bias per read position with MethylDackel
 7. Extracting methylation calls per position into bedGraph and methylKit formats with MethylDackel
 8. Calculating depth and coverage with Mosdepth
+9. Calling differentially methylated cytosines (DMCs) and regions (DMRs) with methylKit
 
-The output from the workflow is suitable for DMR-calling or aggregation of calls
-to determine % methylation per feature.
+The output from the workflow is also aggregated into differentially methylated
+cytosines and regions; see "Differential methylation" below.
 
 ![DAG](dag.png)
 
@@ -131,3 +133,101 @@ incomplete trimming.
 
 At the conclusion of the pipeline overall fold-coverage is calculated using the
 very fast Mosdepth tool from Brent Pedersen and some python scripts.
+
+## Differential methylation
+
+The `dmr_methylkit` rule turns the per-sample MethylDackel `.methylKit` files
+into differentially methylated cytosines (DMCs) and regions (DMRs). It is an
+aggregating rule: one job consumes every sample at once, so it runs after all
+`methyldackel_extract` jobs have finished.
+
+### Installing methylKit
+
+The `dmr_methylkit` rule runs under `module load R/4.5.2`. methylKit is not in
+that module's library, so install it once into your user R library:
+
+```shell
+sbatch src/install_methylkit.sh
+```
+
+It builds several compiled Bioconductor dependencies, which is why it is a batch
+job rather than something to run in a login shell.
+
+### Sample sheet
+
+DMR calling needs group labels keyed to the sample IDs the Snakefile derives
+from the FASTQ filenames (everything to the left of `-READ1`), which are *not*
+the same as the IDs in `metadata.csv` used by the DESeq2 script. Generate a
+skeleton and fill in the condition column:
+
+```shell
+src/make_dmr_metadata.py data/FASTQ > dmr_metadata.csv
+```
+
+The result must look like `dmr_metadata.csv.example`:
+
+```csv
+sample,condition
+mR480-L1-P01-TAAGGCGA-CTCTCTAT,ALS
+mR480-L1-P03-AGGCAGAA-CTCTCTAT,CTR
+```
+
+Samples whose condition is neither `group_a` nor `group_b` are dropped, so the
+same sheet can hold samples outside the contrast.
+
+### Configuration
+
+All knobs live under the `dmr:` key in `config.yaml`:
+
+| Key | Meaning |
+| --- | --- |
+| `contexts` | Which cytosine contexts to test (`CpG`, `CHG`, `CHH`) |
+| `metadata` | Path to the sample sheet described above |
+| `condition`, `group_a`, `group_b` | Column and the two levels to contrast |
+| `mincov` | Minimum per-base coverage to keep a cytosine |
+| `win_size`, `step_size` | Tile geometry in bp; equal values give non-overlapping tiles |
+| `cov_bases` | Minimum number of covered cytosines a tile must contain (a base count, not a depth) |
+| `qvalue`, `meth_diff` | Significance cutoffs (SLIM-corrected q, absolute % difference) |
+
+For a targeted panel keep `win_size` small (100-200 bp). The 1000 bp tiles that
+are conventional for whole-genome BS-seq will collapse a small capture region
+into a handful of windows.
+
+### Running
+
+```shell
+snakemake --cores {cores_here} output/dmr/CpG_dmr_significant.csv
+```
+
+The DMR targets are also part of `rule all`, so a plain `snakemake --cores N`
+run produces them.
+
+### Output
+
+Everything lands in `output/dmr/`:
+
+- `{context}_dmc_all.csv` / `{context}_dmr_all.csv` — every tested base/tile
+  with `meth.diff`, `pvalue`, and `qvalue`
+- `{context}_dmc_significant.csv` / `{context}_dmr_significant.csv` — the subset
+  passing both cutoffs
+- `{context}_dmr_significant.bed` — significant regions as BED, scored by
+  absolute methylation difference, for loading into a genome browser
+- QC plots: per-sample methylation and coverage histograms, plus sample
+  correlation, clustering, PCA, and a volcano plot per contrast
+- `{context}_methylkit.log` — full stdout/stderr including `sessionInfo()`
+
+### Statistical notes
+
+`calculateDiffMeth` is run with `overdispersion = "MN"` and a chi-square test.
+Without overdispersion correction methylKit's default test treats every read as
+an independent observation, which is badly anti-conservative for designs with
+few biological replicates. With only 2 vs 2 samples, treat the resulting DMRs as
+candidates for targeted follow-up rather than a calibrated FDR.
+
+CpG data is united with `destrand = TRUE`, merging the two strands of each CpG
+dyad to roughly double effective coverage. CHG/CHH are left stranded.
+
+If you later move to whole-genome data with more replicates, `dmrseq` or `DSS`
+model spatial correlation between neighbouring cytosines and will outperform
+fixed-width tiling; the swap point is `src/dmr_methylkit.R` alone, since the
+rule's inputs and outputs would not change.
