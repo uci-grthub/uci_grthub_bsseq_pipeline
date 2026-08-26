@@ -123,7 +123,9 @@ rule all:
         expand(f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_{{context}}.{{ext}}',
         #  sample=SAMPLES, context=['CpG'],
          sample=SAMPLES, context=['CpG', 'CHG', 'CHH'],
-         ext=['bedGraph', 'methylKit'])
+         ext=['bedGraph', 'methylKit']),
+        expand(f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.csv',
+         context=config['dmr']['contexts'])
 
 
 # Run fastqc on the raw .fastq.gz files
@@ -504,4 +506,58 @@ rule calc_coverage:
         -f {params.genome} \
         -m {input.bed} \
         > {output}
+        '''
+
+
+# Call differentially methylated cytosines and regions with methylKit.
+# Consumes the MethylDackel .methylKit output from all samples at once, so this
+# is an aggregating rule with no {sample} wildcard.
+rule dmr_methylkit:
+    input:
+        methylkit = expand(f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_{{{{context}}}}.methylKit',
+                           sample=SAMPLES),
+        metadata = config['dmr']['metadata']
+    output:
+        dmc = f'{OUTPUT_DIR}/dmr/{{context}}_dmc_significant.csv',
+        dmr = f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.csv',
+        bed = f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.bed'
+    conda: "bsseq"
+    threads: 4
+    resources:
+        mem_mb = 32000,
+        cpus = config["params"]["cpus"],
+        partition = "standard",
+        account = "sbsandme_lab"
+    log:
+        f'{OUTPUT_DIR}/dmr/{{context}}_methylkit.log'
+    params:
+        out_dir = f'{OUTPUT_DIR}/dmr',
+        condition = config['dmr']['condition'],
+        group_a = config['dmr']['group_a'],
+        group_b = config['dmr']['group_b'],
+        mincov = config['dmr']['mincov'],
+        win_size = config['dmr']['win_size'],
+        step_size = config['dmr']['step_size'],
+        cov_bases = config['dmr']['cov_bases'],
+        qvalue = config['dmr']['qvalue'],
+        meth_diff = config['dmr']['meth_diff']
+    shell:
+        '''
+        module load R/4.5.2
+        Rscript src/dmr_methylkit.R \
+        {input.metadata} \
+        {params.out_dir} \
+        {wildcards.context} \
+        {params.condition} \
+        {params.group_a} \
+        {params.group_b} \
+        {params.mincov} \
+        {params.win_size} \
+        {params.step_size} \
+        {params.cov_bases} \
+        {params.qvalue} \
+        {params.meth_diff} \
+        {input.methylkit} \
+        &> {log}
+        module unload R/4.5.2
         '''
