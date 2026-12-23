@@ -18,3 +18,4 @@ output_melisa/
 *.txt
 .codetree/__pycache__/
 .codetree/
+benchmarks/
