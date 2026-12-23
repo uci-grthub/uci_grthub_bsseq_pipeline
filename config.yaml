@@ -71,8 +71,6 @@ tools:
   bwameth_path : /data/homezvol1/kstachel/.local/bin/bwameth.py
   bismark_path: bismark
   samtools_path : samtools
-  methyldackel_path : ~/.conda/envs/bsseq/bin/MethylDackel
-  mosdepth_path : ~/.conda/envs/bsseq/bin/mosdepth
   picard_path: /opt/apps/picard-tools/3.3.0/picard.jar
 
 bismark_genome: /dfs9/ucightf-lab/projects/SmitQ/251103_1125Bio-13_SmitQ_BSseq/data/targeted_reference

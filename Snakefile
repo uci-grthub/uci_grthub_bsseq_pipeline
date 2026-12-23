@@ -14,6 +14,19 @@ import glob, os, re
 
 FASTQ_DIR = 'data/FASTQ'
 
+PIXI_MANIFEST = os.path.join(workflow.basedir, 'pixi.toml')
+
+
+def pixi_env(name):
+    """Shell line that activates the pixi environment `name` from pixi.toml."""
+    # Activation scripts of some packages read unset variables, and Snakemake
+    # runs shell blocks with `set -u`, so relax it while activating.
+    return (
+        f'set +u; eval "$(pixi shell-hook --frozen --manifest-path {PIXI_MANIFEST} '
+        f'-e {name} --shell bash)"; set -u'
+    )
+
+
 def size_to_mb(size):
     """Convert a samtools-style size ("768M", "4G") to megabytes."""
     size = str(size).strip().upper()
@@ -147,7 +160,6 @@ rule fastqc_raw:
         f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ{{mate}}-Sequences_fastqc.zip'
     benchmark:
         "benchmarks/fastqc_raw/{sample}/{mate}.tsv"
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
@@ -176,7 +188,6 @@ rule trimmomatic:
         report2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2.fastq.gz_trimming_report.txt'
     benchmark:
         "benchmarks/trimmomatic/{sample}.tsv"
-    conda: "bsseq"
     threads: 8
     resources:
         mem_mb = 4000,
@@ -184,6 +195,7 @@ rule trimmomatic:
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         trimmomatic_jar = config['tools'].get('trimmomatic'),
         adapters = config.get('references', {}).get('adapters'),
         illumina_clip = config.get('params', {}).get('trimmomatic', {}).get('illuminaclip'),
@@ -191,6 +203,7 @@ rule trimmomatic:
         min_length = config.get('params', {}).get('trimmomatic', {}).get('min_length')
     shell:
         '''
+        {params.env}
         # Run Trimmomatic PE and capture its stderr (which includes the summary) into report1
         java -jar {params.trimmomatic_jar} PE -threads {threads} \
             {input.R1} {input.R2} \
@@ -217,7 +230,6 @@ rule fastqc_trimmmed:
         f'{OUTPUT_DIR}/trimmed/{{sample}}_R{{mate}}_val_{{mate}}_fastqc.zip'
     benchmark:
         "benchmarks/fastqc_trimmmed/{sample}/{mate}.tsv"
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
@@ -244,7 +256,6 @@ rule bismark_align:
     benchmark:
         "benchmarks/bismark_align/{sample}.tsv"
     threads: 8
-    conda: "bsseq"
     resources:
         mem_mb = 32000,
         cpus = config["params"]["cpus"],
@@ -276,7 +287,6 @@ rule samtools_sort:
         "benchmarks/samtools_sort/{sample}.tsv"
     threads:
         config['samtools_sort']['threads']
-    conda: "bsseq"
     resources:
         # samtools sort takes `mem` per thread, plus some overhead
         mem_mb = lambda wildcards, threads: int(threads * size_to_mb(config['samtools_sort']['mem']) * 1.2),
@@ -307,16 +317,17 @@ rule add_read_groups:
         temp(f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.rg.bam')
     benchmark:
         "benchmarks/add_read_groups/{sample}.tsv"
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         PICARD_BINARY = config['tools'].get('picard_path')
     shell:
         '''
+        {params.env}
         java -jar {params.PICARD_BINARY} AddOrReplaceReadGroups \
         -I {input} \
         -O {output} \
@@ -336,7 +347,6 @@ rule mark_dupes:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.markdupes.bam'
     benchmark:
         "benchmarks/mark_dupes/{sample}.tsv"
-    conda: "bsseq"
     threads: 8
     resources:
         mem_mb = 48000,
@@ -346,9 +356,11 @@ rule mark_dupes:
     log:
         f'{OUTPUT_DIR}/bismark/{{sample}}.markdupes.log'
     params:
+        env = pixi_env('tools'),
         PICARD_BINARY = config['tools']['picard_path']
     shell:
         '''
+        {params.env}
         module load samtools/1.15.1
         java -jar {params.PICARD_BINARY} MarkDuplicates \
         -I {input} \
@@ -367,7 +379,6 @@ rule samtools_index:
         "benchmarks/samtools_index/{sample}.tsv"
     threads:
         config['samtools_index']['threads']
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
@@ -398,17 +409,18 @@ rule methyldackel_mbias:
         "benchmarks/methyldackel_mbias/{sample}.tsv"
     threads:
         config['methyldackel']['threads']
-    conda: "bsseq"
     resources:
         mem_mb = 32000,
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         out_prefix = f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted',
         genome = REFERENCE_GENOME
     shell:
         '''
+        {params.env}
         MethylDackel mbias \
         --CHG \
         --CHH \
@@ -437,17 +449,18 @@ rule methyldackel_extract:
         "benchmarks/methyldackel_extract/{sample}.tsv"
     threads:
         config['methyldackel']['threads']
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         out_prefix = f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted',
         genome = REFERENCE_GENOME
     shell:
         '''
+        {params.env}
         # Get bounds for inclusion from the .mbias files
 
         OB=$(cut -d ' ' -f 5 {input.mbias})
@@ -490,19 +503,19 @@ rule mosdepth:
         "benchmarks/mosdepth/{sample}.tsv"
     threads:
         config['mosdepth']['threads']
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         mapping_quality = config['mosdepth']['mapping_quality'],
-        mosdepth_path = config['tools']['mosdepth_path'],
         out_prefix = f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted'
     shell:
         '''
-        {params.mosdepth_path} \
+        {params.env}
+        mosdepth \
         -x \
         -t {threads} \
         -Q {params.mapping_quality} \
@@ -519,16 +532,17 @@ rule calc_coverage:
         f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.coverage.txt'
     benchmark:
         "benchmarks/calc_coverage/{sample}.tsv"
-    conda: "bsseq"
     resources:
         mem_mb = 4000,
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
     params:
+        env = pixi_env('tools'),
         genome = REFERENCE_GENOME
     shell:
         '''
+        {params.env}
         src/mosdepth_to_x_coverage.py \
         -f {params.genome} \
         -m {input.bed} \
@@ -550,7 +564,6 @@ rule dmr_methylkit:
         bed = f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.bed'
     benchmark:
         "benchmarks/dmr_methylkit/{context}.tsv"
-    conda: "bsseq"
     threads: 4
     resources:
         mem_mb = 32000,
@@ -560,6 +573,7 @@ rule dmr_methylkit:
     log:
         f'{OUTPUT_DIR}/dmr/{{context}}_methylkit.log'
     params:
+        env = pixi_env('r'),
         out_dir = f'{OUTPUT_DIR}/dmr',
         condition = config['dmr']['condition'],
         group_a = config['dmr']['group_a'],
@@ -572,7 +586,7 @@ rule dmr_methylkit:
         meth_diff = config['dmr']['meth_diff']
     shell:
         '''
-        module load R/4.5.2
+        {params.env}
         Rscript src/dmr_methylkit.R \
         {input.metadata} \
         {params.out_dir} \
@@ -588,5 +602,4 @@ rule dmr_methylkit:
         {params.meth_diff} \
         {input.methylkit} \
         &> {log}
-        module unload R/4.5.2
         '''

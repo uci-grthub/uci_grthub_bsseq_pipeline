@@ -25,7 +25,11 @@ SURVIVORS=$OUT/qc/survivors.txt
 REF=/dfs9/ucightf-lab/projects/Twist_methyaltome_Human_BED/250103_Twist_BWAmeth_Index/hg38.fa
 
 module load samtools/1.15.1
-export PATH="$HOME/.conda/envs/bsseq/bin:$PATH"
+# MethylDackel from the repo's pixi environment. Run `pixi install -e tools` once,
+# and submit from the repo root.
+PIXI_BIN="$SLURM_SUBMIT_DIR/.pixi/envs/tools/bin"
+[ -x "$PIXI_BIN/MethylDackel" ] || { echo "ERROR: no MethylDackel in $PIXI_BIN" >&2; exit 1; }
+export PATH="$PATH:$PIXI_BIN"
 
 s=$(awk -v n="$SLURM_ARRAY_TASK_ID" 'NR==n' "$SURVIVORS")
 [ -n "${s:-}" ] || { echo "ERROR: no survivor row for task $SLURM_ARRAY_TASK_ID" >&2; exit 1; }
