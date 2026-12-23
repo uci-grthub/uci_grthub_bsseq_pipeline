@@ -145,6 +145,8 @@ rule fastqc_raw:
     output:
         f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ{{mate}}-Sequences_fastqc.html',
         f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ{{mate}}-Sequences_fastqc.zip'
+    benchmark:
+        "benchmarks/fastqc_raw/{sample}/{mate}.tsv"
     conda: "bsseq"
     resources:
         mem_mb = 4000,
@@ -172,6 +174,8 @@ rule trimmomatic:
         report1 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R1.fastq.gz_trimming_report.txt',
         pair2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2_val_2.fq.gz',
         report2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2.fastq.gz_trimming_report.txt'
+    benchmark:
+        "benchmarks/trimmomatic/{sample}.tsv"
     conda: "bsseq"
     threads: 8
     resources:
@@ -211,6 +215,8 @@ rule fastqc_trimmmed:
     output:
         f'{OUTPUT_DIR}/trimmed/{{sample}}_R{{mate}}_val_{{mate}}_fastqc.html',
         f'{OUTPUT_DIR}/trimmed/{{sample}}_R{{mate}}_val_{{mate}}_fastqc.zip'
+    benchmark:
+        "benchmarks/fastqc_trimmmed/{sample}/{mate}.tsv"
     conda: "bsseq"
     resources:
         mem_mb = 4000,
@@ -235,6 +241,8 @@ rule bismark_align:
         R2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2_val_2.fq.gz'
     output:
         f'{OUTPUT_DIR}/bismark/{{sample}}_R1_val_1_bismark_bt2_pe.bam'
+    benchmark:
+        "benchmarks/bismark_align/{sample}.tsv"
     threads: 8
     conda: "bsseq"
     resources:
@@ -264,6 +272,8 @@ rule samtools_sort:
         f'{OUTPUT_DIR}/bismark/{{sample}}_R1_val_1_bismark_bt2_pe.bam'
     output:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.bam'
+    benchmark:
+        "benchmarks/samtools_sort/{sample}.tsv"
     threads:
         config['samtools_sort']['threads']
     conda: "bsseq"
@@ -295,6 +305,8 @@ rule add_read_groups:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.bam'
     output:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.rg.bam'
+    benchmark:
+        "benchmarks/add_read_groups/{sample}.tsv"
     conda: "bsseq"
     resources:
         mem_mb = 4000,
@@ -322,6 +334,8 @@ rule mark_dupes:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.rg.bam'
     output:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.markdupes.bam'
+    benchmark:
+        "benchmarks/mark_dupes/{sample}.tsv"
     conda: "bsseq"
     threads: 8
     resources:
@@ -349,6 +363,8 @@ rule samtools_index:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.markdupes.bam'
     output:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.markdupes.bai'
+    benchmark:
+        "benchmarks/samtools_index/{sample}.tsv"
     threads:
         config['samtools_index']['threads']
     conda: "bsseq"
@@ -378,6 +394,8 @@ rule methyldackel_mbias:
         f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_OB.svg',
         # f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_OT.svg',
         mbias = f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted.mbias'
+    benchmark:
+        "benchmarks/methyldackel_mbias/{sample}.tsv"
     threads:
         config['methyldackel']['threads']
     conda: "bsseq"
@@ -415,6 +433,8 @@ rule methyldackel_extract:
         f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_CpG.methylKit',
         f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_CHG.methylKit',
         f'{OUTPUT_DIR}/methyldackel/{{sample}}.sorted_CHH.methylKit'
+    benchmark:
+        "benchmarks/methyldackel_extract/{sample}.tsv"
     threads:
         config['methyldackel']['threads']
     conda: "bsseq"
@@ -466,6 +486,8 @@ rule mosdepth:
         f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.mosdepth.summary.txt',
         f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.per-base.bed.gz',
         f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.per-base.bed.gz.csi'
+    benchmark:
+        "benchmarks/mosdepth/{sample}.tsv"
     threads:
         config['mosdepth']['threads']
     conda: "bsseq"
@@ -495,6 +517,8 @@ rule calc_coverage:
         bed = f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.per-base.bed.gz'
     output:
         f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.coverage.txt'
+    benchmark:
+        "benchmarks/calc_coverage/{sample}.tsv"
     conda: "bsseq"
     resources:
         mem_mb = 4000,
@@ -524,6 +548,8 @@ rule dmr_methylkit:
         dmc = f'{OUTPUT_DIR}/dmr/{{context}}_dmc_significant.csv',
         dmr = f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.csv',
         bed = f'{OUTPUT_DIR}/dmr/{{context}}_dmr_significant.bed'
+    benchmark:
+        "benchmarks/dmr_methylkit/{context}.tsv"
     conda: "bsseq"
     threads: 4
     resources:
