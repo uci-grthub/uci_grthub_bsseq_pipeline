@@ -170,9 +170,9 @@ rule trimmomatic:
         R1 = lambda wildcards: find_fastq_for_sample(wildcards.sample, 1),
         R2 = lambda wildcards: find_fastq_for_sample(wildcards.sample, 2)
     output:
-        pair1 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R1_val_1.fq.gz',
+        pair1 = temp(f'{OUTPUT_DIR}/trimmed/{{sample}}_R1_val_1.fq.gz'),
         report1 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R1.fastq.gz_trimming_report.txt',
-        pair2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2_val_2.fq.gz',
+        pair2 = temp(f'{OUTPUT_DIR}/trimmed/{{sample}}_R2_val_2.fq.gz'),
         report2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2.fastq.gz_trimming_report.txt'
     benchmark:
         "benchmarks/trimmomatic/{sample}.tsv"
@@ -240,7 +240,7 @@ rule bismark_align:
         R1 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R1_val_1.fq.gz',
         R2 = f'{OUTPUT_DIR}/trimmed/{{sample}}_R2_val_2.fq.gz'
     output:
-        f'{OUTPUT_DIR}/bismark/{{sample}}_R1_val_1_bismark_bt2_pe.bam'
+        temp(f'{OUTPUT_DIR}/bismark/{{sample}}_R1_val_1_bismark_bt2_pe.bam')
     benchmark:
         "benchmarks/bismark_align/{sample}.tsv"
     threads: 8
@@ -271,7 +271,7 @@ rule samtools_sort:
     input:
         f'{OUTPUT_DIR}/bismark/{{sample}}_R1_val_1_bismark_bt2_pe.bam'
     output:
-        f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.bam'
+        temp(f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.bam')
     benchmark:
         "benchmarks/samtools_sort/{sample}.tsv"
     threads:
@@ -304,7 +304,7 @@ rule add_read_groups:
     input:
         f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.bam'
     output:
-        f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.rg.bam'
+        temp(f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.rg.bam')
     benchmark:
         "benchmarks/add_read_groups/{sample}.tsv"
     conda: "bsseq"
