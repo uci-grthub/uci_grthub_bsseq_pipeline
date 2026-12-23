@@ -30,7 +30,11 @@ module load singularity/3.9.4
 module load samtools/1.15.1
 module load java/17
 module load picard-tools/3.3.0
-export PATH="$HOME/.conda/envs/bsseq/bin:$PATH"
+# MethylDackel from the repo's pixi environment. Run `pixi install -e tools` once,
+# and submit from the repo root.
+PIXI_BIN="$SLURM_SUBMIT_DIR/.pixi/envs/tools/bin"
+[ -x "$PIXI_BIN/MethylDackel" ] || { echo "ERROR: no MethylDackel in $PIXI_BIN" >&2; exit 1; }
+export PATH="$PATH:$PIXI_BIN"
 
 PICARD=$PICARDTOOLS/picard.jar
 

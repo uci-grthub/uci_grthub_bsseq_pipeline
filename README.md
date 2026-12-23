@@ -27,23 +27,24 @@ older ones are likely a-okay!
 10. [methylKit](https://bioconductor.org/packages/methylKit/) (for differential methylation)
 
 ## Quick-Start Guide
-Firstly, download all the dependencies and make sure they're in your $PATH (that
-you can run them from a BASH prompt). Then clone the repo:
+Clone the repo and install the software with [pixi](https://pixi.sh):
 
 ```shell
 git clone https://github.com/uci-grthub/uci_grthub_bsseq_pipeline.git
 cd uci_grthub_bsseq_pipeline
+pixi install --all
 ```
 
-MethylDackel and Mosdepth are pinned in `pixi.toml` and can be installed with
-[pixi](https://pixi.sh) instead of managing them manually:
+`pixi.toml` defines three environments, and the rules activate the one they need:
 
-```shell
-pixi install
-```
+| Environment | Holds |
+| --- | --- |
+| `default` | Snakemake and its Slurm plugin |
+| `tools` | MethylDackel, mosdepth, Java 17 (for Trimmomatic and Picard) |
+| `r` | R 4.5 with methylKit |
 
-The remaining dependencies (Trim Galore!, FastQC, bwa-meth, samtools, Picard
-Tools, Snakemake) still need to be on your `$PATH` separately.
+FastQC, samtools and Bismark still come from HPC3 modules. Trimmomatic and Picard
+are jar files; their paths are in `config.yaml`. No conda environment is used.
 
 Edit the config.yaml file to include your sample IDs (fastq filenames,
 excluding extensions, pair numbers, lane info, etc.) and a reference genome
@@ -55,7 +56,8 @@ individual .fastq.gz files for R1 and R2 into the input_data directory. Once
 you have all the required dependencies installed run the workflow with:
 
 ```shell
-snakemake --cores {cores_here}
+pixi run snakemake --cores {cores_here}   # on one machine
+sbatch submit_snakemake.sh                # on HPC3, one Slurm job per step
 ```
 
 ## Configuration: output directory and FASTQ locations
@@ -82,7 +84,7 @@ Notes:
 - To inspect what Snakemake will do without running commands, use a dry-run:
 
 ```shell
-snakemake -n -p --cores {cores_here}
+pixi run snakemake -n -p --cores {cores_here}
 ```
 
 
@@ -141,18 +143,6 @@ into differentially methylated cytosines (DMCs) and regions (DMRs). It is an
 aggregating rule: one job consumes every sample at once, so it runs after all
 `methyldackel_extract` jobs have finished.
 
-### Installing methylKit
-
-The `dmr_methylkit` rule runs under `module load R/4.5.2`. methylKit is not in
-that module's library, so install it once into your user R library:
-
-```shell
-sbatch src/install_methylkit.sh
-```
-
-It builds several compiled Bioconductor dependencies, which is why it is a batch
-job rather than something to run in a login shell.
-
 ### Sample sheet
 
 DMR calling needs group labels keyed to the sample IDs the Snakefile derives
@@ -196,7 +186,7 @@ into a handful of windows.
 ### Running
 
 ```shell
-snakemake --cores {cores_here} output/dmr/CpG_dmr_significant.csv
+pixi run snakemake --cores {cores_here} output/dmr/CpG_dmr_significant.csv
 ```
 
 The DMR targets are also part of `rule all`, so a plain `snakemake --cores N`

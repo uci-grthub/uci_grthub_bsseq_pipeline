@@ -1,14 +1,44 @@
 [workspace]
-name = "kidney-methylation"
+name = "uci-grthub-bsseq-pipeline"
 version = "0.1.0"
-description = "Kidney methylation analysis using bisulfite sequencing"
+description = "Bisulfite sequencing: alignment, methylation calls and DMRs"
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
 
+# HPC3 (Rocky 8) has glibc 2.28; do not pick builds that need a newer one.
+[system-requirements]
+libc = { family = "glibc", version = "2.28" }
+
+# default: runs Snakemake.
 [dependencies]
-python = "3.10.*"
+python = "3.12.*"
+snakemake-minimal = ">=9.14,<10"
+snakemake-executor-plugin-slurm = ">=2.8.0,<3"
+
+# tools and r are activated by the rules (pixi_env in the Snakefile). They are
+# separate because MethylDackel and R 4.5 need different libdeflate versions.
+# FastQC, samtools and Bismark come from HPC3 modules; Trimmomatic and Picard
+# are jars set in config.yaml, run with the Java below.
+[feature.tools.dependencies]
 methyldackel = "0.6.1.*"
 mosdepth = "0.3.11.*"
-bioconductor-methylkit = ">=1.28"
+openjdk = "17.*"
+python = "3.12.*"
+
+[feature.r.dependencies]
+r-base = "4.5.*"
+bioconductor-methylkit = "1.38.*"
 r-tidyverse = "*"
 r-glue = "*"
+
+[feature.r.activation.env]
+# Use only this environment's R packages, not a personal library.
+R_LIBS = ""
+R_LIBS_USER = "NULL"
+
+[environments]
+tools = { features = ["tools"], no-default-feature = true }
+r = { features = ["r"], no-default-feature = true }
+
+[tasks]
+dry-run = "snakemake -n"
