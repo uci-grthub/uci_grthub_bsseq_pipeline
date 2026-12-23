@@ -14,6 +14,15 @@ import glob, os, re
 
 FASTQ_DIR = 'data/FASTQ'
 
+def size_to_mb(size):
+    """Convert a samtools-style size ("768M", "4G") to megabytes."""
+    size = str(size).strip().upper()
+    factor = {"K": 1 / 1024, "M": 1, "G": 1024}
+    if size[-1] in factor:
+        return float(size[:-1]) * factor[size[-1]]
+    return int(size) / 1024**2
+
+
 # Auto-detect samples from FASTQ directory
 def get_samples_from_fastq_dir():
     """
@@ -117,6 +126,7 @@ SAMPLES = auto_samples if auto_samples else config.get("samples", [])
 
 rule all:
     input:
+        expand(f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ{{mate}}-Sequences_fastqc.html', sample=SAMPLES, mate=[1, 2]),
         # expand(f'{OUTPUT_DIR}/mosdepth/{{sample}}.sorted.coverage.txt', sample=SAMPLES),
         expand(f'{OUTPUT_DIR}/bismark/{{sample}}.sorted.markdupes.bai', sample=SAMPLES),
         expand(f'{OUTPUT_DIR}/trimmed/{{sample}}_R{{mate}}_val_{{mate}}_fastqc.{{ext}}', sample=SAMPLES, mate=[1, 2], ext=['html', 'zip']),
@@ -155,10 +165,6 @@ rule fastqc_raw:
 # Trim the read pairs using Trimmomatic (replaces Trim Galore)
 rule trimmomatic:
     input:
-        f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ1-Sequences_fastqc.html',
-        f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ1-Sequences_fastqc.zip',
-        f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ2-Sequences_fastqc.html',
-        f'{OUTPUT_DIR}/fastqc_raw/{{sample}}-READ2-Sequences_fastqc.zip',
         R1 = lambda wildcards: find_fastq_for_sample(wildcards.sample, 1),
         R2 = lambda wildcards: find_fastq_for_sample(wildcards.sample, 2)
     output:
@@ -184,20 +190,16 @@ rule trimmomatic:
         # Run Trimmomatic PE and capture its stderr (which includes the summary) into report1
         java -jar {params.trimmomatic_jar} PE -threads {threads} \
             {input.R1} {input.R2} \
-            {output.pair1}.tmp {output.pair1}.unpaired.tmp {output.pair2}.tmp {output.pair2}.unpaired.tmp \
+            {output.pair1} {output.pair1}.unpaired.gz {output.pair2} {output.pair2}.unpaired.gz \
             ILLUMINACLIP:{params.adapters}:{params.illumina_clip} \
             SLIDINGWINDOW:{params.sliding_window} MINLEN:{params.min_length} \
             2> {output.report1}
 
-        # Compress paired outputs to match expected .fq.gz filenames
-        gzip -c {output.pair1}.tmp > {output.pair1}
-        gzip -c {output.pair2}.tmp > {output.pair2}
-
         # Mirror the report for R2 so downstream rules that expect two report files still work
         cp {output.report1} {output.report2}
 
-        # Clean up temporary files
-        rm -f {output.pair1}.tmp {output.pair2}.tmp {output.pair1}.unpaired.tmp {output.pair2}.unpaired.tmp
+        # Unpaired reads are not used
+        rm -f {output.pair1}.unpaired.gz {output.pair2}.unpaired.gz
         '''
 
 
@@ -266,7 +268,8 @@ rule samtools_sort:
         config['samtools_sort']['threads']
     conda: "bsseq"
     resources:
-        mem_mb = 4000,
+        # samtools sort takes `mem` per thread, plus some overhead
+        mem_mb = lambda wildcards, threads: int(threads * size_to_mb(config['samtools_sort']['mem']) * 1.2),
         cpus = config["params"]["cpus"],
         partition = "standard",
         account = "sbsandme_lab"
